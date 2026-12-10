@@ -1,6 +1,6 @@
 # WangZip (왕집) 인수인계서
 
-**마지막 갱신**: 2026-11-20 (KST)
+**마지막 갱신**: 2026-12-10 (KST) — v0.9.0 릴리스 완료 반영
 **작업 공간**: `D:\llm\zip`
 **저장소**: https://github.com/karanglass24-lang/WangZip (GPL-3.0)
 
@@ -9,9 +9,10 @@
 ## 0. 30초 요약
 
 - Windows 11 우선, .NET 10 / WPF 기반 오픈소스 압축 프로그램입니다. ZIP은 직접 구현, 7z·RAR·TAR은 SharpCompress를 사용합니다.
-- **이번 릴리스는 v0.9.0**입니다. `origin/main`(v0.8.3)을 병합한 뒤 분할 ZIP, 7z/TAR 만들기, 일시정지·대기열, 메뉴/환경설정 개편을 포함했습니다.
+- **최신 공개 릴리스는 v0.9.0**이며, GitHub Release 게시까지 완료했습니다. 분할 ZIP 읽기/만들기, 7z/TAR 만들기, 일시정지·대기열, 메뉴/환경설정 개편이 포함됩니다.
 - 병합 전 로컬은 v0.8.1 베이스에서 5개 커밋 앞서 있었고, 원격 릴리스 2개(v0.8.2, v0.8.3)와 갈라져 있었습니다. **병합은 `integrate/0.9.0` 브랜치에서 완료**했고, 백업은 `backup/local-2026-11-20`에 있습니다.
-- 현재 빌드는 **경고 0 / 오류 0**, 테스트는 **Core 92개 + App 12개 전부 통과**합니다.
+- 현재 `main`은 릴리스 커밋 `9b63567`에서 `origin/main`과 동기화되어 있고, 작업 트리는 clean입니다.
+- 현재 빌드는 **경고 0 / 오류 0**, 테스트는 **Core 92개 + App 12개 전부 통과**합니다. CLI `--version`도 0.9.0입니다.
 - **남은 일은 실제 GUI 검증**입니다. 자동 테스트는 WPF 마우스·탐색기·다크 메뉴 상태를 보장하지 않습니다. 아래 6번 체크리스트를 참고하세요.
 
 ---
@@ -19,12 +20,17 @@
 ## 1. 지금 저장소 상태 (가장 먼저 확인)
 
 ```
-브랜치            integrate/0.9.0  (릴리스 후 main으로 반영)
-병합              origin/main(v0.8.3) 병합 완료
-백업              backup/local-2026-11-20
-origin/main       70d7ef3  Release v0.8.3
+브랜치            main
+최신 커밋         9b63567  Release v0.9.0: 분할 ZIP, 7z/TAR 만들기, 일시정지·대기열
+origin/main       9b63567  (동기화됨)
+작업 트리         clean
+백업              backup/local-2026-11-20 (00fee15)
+통합 브랜치       integrate/0.9.0 (9b63567)
 버전              0.9.0
+공개 릴리스       v0.9.0 (2026-11-20 게시, Latest)
 ```
+
+> `integrate/0.9.0`과 `backup/local-2026-11-20`은 로컬에만 있는 기록용 브랜치입니다. 이후 작업은 `main`에서 진행하면 됩니다.
 
 ### 병합 기록 (v0.9.0)
 
@@ -45,6 +51,21 @@ origin/main       70d7ef3  Release v0.8.3
 
 > 로컬 `afd8a0d`의 미리보기·최근 항목·테마·드래그 캐시·탐색기 메뉴 변경은 v0.8.2/v0.8.3과 겹칩니다. 이후에도 이 영역을 수정할 때는 원격 릴리스 동작을 기준선으로 비교하세요.
 
+### v0.9.0 릴리스 완료 기록
+
+| 항목 | 내용 |
+|---|---|
+| 릴리스 커밋 | `9b63567` (main에 fast-forward 병합 후 푸시) |
+| 태그 | `v0.9.0` |
+| GitHub Actions | `release` 워크플로 실행 `44735454338` 성공 (2분 44초) |
+| Release URL | https://github.com/karanglass24-lang/WangZip/releases/tag/v0.9.0 |
+| 설치 프로그램 | `WangZip-0.9.0-setup.exe` (73,517,913 bytes, sha256 `6166b231…3350`) |
+| 포터블 ZIP | `WangZip-0.9.0-win-x64.zip` (101,922,673 bytes, sha256 `c7aa5e3e…c9d6`) |
+| 릴리스 노트 | 자동 생성 대신 한국어 요약을 직접 작성. "실제 GUI 검증 일부 남음" 명시 |
+| 패키지 확인 | ZIP 내 `WangZip.dll`·`cli/wangzip.dll` 어셈블리 버전 0.9.0.0, `WangZip CLI 0.9.0`, CLI로 `.7z` 생성·목록 정상 |
+
+> 릴리스는 태그 푸시로 `release.yml` CI가 수행했습니다. `artifacts/`에 남아 있는 0.8.x 산출물은 이 릴리스와 무관합니다.
+
 ---
 
 ## 2. 빌드·테스트 현황 (2026-11-20 실행)
@@ -58,9 +79,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 | 항목 | 결과 |
 |---|---|
 | Debug 빌드 | 경고 0, 오류 0 |
+| Release 게시 빌드 | 경고 0, 오류 0 (`release.yml` CI) |
 | Core 테스트 | **92 / 92 통과** (약 3초) |
 | App UI 스모크 테스트 | **12 / 12 통과** (약 5초) |
-| CLI `--version` | `WangZip CLI 0.8.1` (버전 미상향) |
+| CLI `--version` | `WangZip CLI 0.9.0` (버전 동기화 완료) |
 | CI | `.github/workflows/build.yml`이 Core + App 테스트와 게시를 수행 |
 
 > `build.ps1 -Test`는 **Core 테스트만** 실행합니다. App 테스트는 별도로 실행해야 합니다. CI(`build.yml`)는 둘 다 실행합니다.
@@ -133,6 +155,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
   - `workflow_dispatch` + 버전 입력 → 산출물만 만들고 릴리스에는 첨부하지 않음.
 - `.github/workflows/build.yml`에 App UI 스모크 테스트 단계 추가.
 
+> v0.9.0에서 `v0.9.0` 태그 푸시로 `release.yml`이 실제 성공했습니다. 설치 프로그램과 포터블 ZIP이 Release에 첨부됐고, 패키지 내부 어셈블리·CLI 버전도 0.9.0으로 확인했습니다.
+
 ---
 
 ## 4. 자동 테스트가 보장하는 것 / 보장하지 않는 것
@@ -158,17 +182,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 
 ## 5. 다음 담당자 우선순위
 
-1. **v0.9.0 릴리스 산출물 확인** — GitHub Release에 ZIP·설치 파일이 첨부됐는지, CI 로그에 경고/오류가 없는지 확인합니다.
-2. **아래 6번 수동 검증 체크리스트 수행.** 자동 테스트가 다루지 않는 영역입니다.
-3. 발견된 문제는 `main`에서 수정하고 필요하면 `0.9.1`로 릴리스합니다.
-4. 다음 기능은 Win11 새 콘텍스트 메뉴, 셸 네임스페이스 드래그 아웃, 분할 7z/RAR입니다.
-5. 버전을 올릴 때는 아래 5곳을 함께 수정합니다.
+1. **아래 6번 수동 검증 체크리스트 수행.** v0.9.0 릴리스는 끝났지만, 자동 테스트가 다루지 않는 GUI 영역은 아직 실제 Windows 11에서 확인이 필요합니다. 특히 분할 ZIP 4GB+, 암호 걸린 분할 ZIP, 탐색기 메뉴, 드래그 앤 드롭, 런타임 테마 전환을 우선 확인하세요.
+2. 발견된 문제는 `main`에서 수정하고 필요하면 `0.9.1`로 릴리스합니다.
+3. 다음 기능은 Win11 새 콘텍스트 메뉴, 셸 네임스페이스 드래그 아웃, 분할 7z/RAR입니다.
+4. 버전을 올릴 때는 아래 5곳을 함께 수정합니다.
    - `src/WangZip.App/WangZip.App.csproj` (`<Version>`)
    - `src/WangZip.Cli/WangZip.Cli.csproj` (`<Version>`)
    - `src/WangZip.Cli/Program.cs` (도움말의 `vX.Y.Z`)
    - `installer/wangzip.iss` (`MyAppVersion`)
    - `publish.ps1`, `installer/build-installer.ps1` (`$version`)
-6. `README.md`와 `CHANGELOG.md`의 버전/기능 설명을 함께 갱신합니다.
+5. `README.md`와 `CHANGELOG.md`의 버전/기능 설명을 함께 갱신합니다.
 
 ---
 
@@ -243,28 +266,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 
 ---
 
-## 7. 릴리스 절차 (현재 기준)
+## 7. 릴리스 절차 (다음 릴리스 기준)
+
+> v0.9.0은 이미 릴리스됐습니다. 아래는 다음 버전(예: `0.9.1`)을 낼 때의 절차입니다.
 
 ### 권장: 태그 푸시로 CI 릴리스
 
 ```powershell
-# 1) 병합·버전 상향·문서 갱신 후
+# 1) 버전 상향(위 5곳) + README/CHANGELOG/HANDOVER 갱신 후
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 .\.dotnet\dotnet.exe test tests\WangZip.App.Tests\WangZip.App.Tests.csproj -c Release
 
-# 2) 커밋 & 태그
+# 2) 커밋 & 태그 (예: 0.9.1)
 git add -A
-git commit -m "Release v0.9.0"
-git tag v0.9.0
+git commit -m "Release v0.9.1"
+git tag v0.9.1
 git push origin main
-git push origin v0.9.0
+git push origin v0.9.1
 ```
 
 `release.yml`이 자동으로:
 
 1. Core 테스트 실행
-2. `artifacts/WangZip-0.9.0-win-x64` 게시 + ZIP 생성
-3. Inno Setup으로 `WangZip-0.9.0-setup.exe` 생성
+2. `artifacts/WangZip-<version>-win-x64` 게시 + ZIP 생성
+3. Inno Setup으로 `WangZip-<version>-setup.exe` 생성
 4. GitHub Release 생성/첨부
 
 > `release.yml`의 테스트 단계는 Core만 실행합니다. App 테스트도 릴리스 전에 로컬에서 확인하거나 워크플로에 추가하는 것을 권장합니다.
@@ -276,8 +301,8 @@ git push origin v0.9.0
 # → artifacts\WangZip-<version>-win-x64\ 및 .zip
 
 # Inno Setup 6 설치 후
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=0.9.0" installer\wangzip.iss
-# → artifacts\WangZip-0.9.0-setup.exe
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=0.9.1" installer\wangzip.iss
+# → artifacts\WangZip-0.9.1-setup.exe
 ```
 
 - `publish.ps1`은 `-p:Version`을 넘기지 않으므로 **csproj 버전을 먼저 올려야** 합니다.
@@ -287,7 +312,8 @@ git push origin v0.9.0
 ### 현재 `artifacts/` 주의
 
 - 들어 있는 것은 **0.8.x 산출물과 0.8.1 TEST 설치 파일**입니다.
-- 새 릴리스에는 사용하지 말고, v0.9.0 CI 산출물이나 새로 게시한 파일을 사용하세요.
+- v0.9.0 릴리스에는 GitHub Release의 CI 산출물을 사용했습니다. 로컬 `artifacts/`의 0.8.x 파일은 새 릴리스에 사용하지 마세요.
+- 다음 릴리스도 CI 산출물을 기준으로 하고, 수동 빌드 시에는 `publish.ps1 -Zip`으로 새로 생성하세요.
 
 ---
 
@@ -359,9 +385,10 @@ git log --oneline -10
 | 탐색기 메뉴 | 실제 Explorer/WPF 검증 필요 |
 | 다크 테마 | 런타임 전환·상태별 색상 실제 화면 검증 필요 |
 | 버전 번호 | 0.9.0 (csproj·iss·publish·CLI 도움말 동기화) |
+| 공개 릴리스 | v0.9.0 게시 완료 (2026-11-20, Latest) |
 | README | v0.9.0 기준으로 갱신 |
 | `docs/HANDOFF.md` | 2026-11-05 문서, 최신 상태 아님 |
-| `artifacts/` | 0.8.x 산출물은 릴리스에 사용 금지. v0.9.0 CI 산출물 사용 |
+| `artifacts/` | 로컬에는 0.8.x 산출물만 있음. 릴리스는 GitHub Release의 CI 산출물 사용 |
 
 ---
 
@@ -386,4 +413,5 @@ git log --oneline -10
 - ZIP 명세: https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
 - SharpCompress: https://github.com/adamhathcock/sharpcompress
 - 커밋 기록: `git log --oneline -20`
-- 릴리스 확인: `gh release view v0.8.3 --repo karanglass24-lang/WangZip`
+- 릴리스 확인: `gh release view v0.9.0 --repo karanglass24-lang/WangZip`
+- CI 확인: `gh run list --repo karanglass24-lang/WangZip --limit 5`
