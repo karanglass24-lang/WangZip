@@ -10,7 +10,7 @@
 - 플랫폼: Windows 11 우선 (Windows 10은 최선 노력 지원)
 - 런타임: .NET 10 / WPF
 
-> **현재 상태: v0.9.0.** ZIP 읽기/쓰기와 한글 파일명 복원, 암호 걸린 압축 해제,
+> **현재 상태: v0.9.1.** ZIP 읽기/쓰기와 한글 파일명 복원, 암호 걸린 압축 해제,
 > **AES-256 암호 걸어 압축 만들기**, **분할 ZIP 읽기/만들기**, **7z/TAR 만들기**,
 > 작업 일시정지·대기열, CLI, WPF UI가 동작합니다.
 > 설치형·포터블 배포본은 [Releases](https://github.com/karanglass24-lang/WangZip/releases)에 있습니다.
@@ -40,10 +40,10 @@ WangZip은 다음 원칙으로 그 문제를 없앱니다.
 소스 빌드 없이 쓰려면 [Releases](https://github.com/karanglass24-lang/WangZip/releases)에서 받습니다.
 둘 다 자체 포함 빌드라 별도 .NET 설치가 필요 없습니다.
 
-- **설치형(권장)**: `WangZip-0.9.0-setup.exe` 실행. 폴더 선택, 시작 메뉴 바로 가기,
+- **설치형(권장)**: `WangZip-0.9.1-setup.exe` 실행. 폴더 선택, 시작 메뉴 바로 가기,
   바탕 화면 바로 가기(선택 사항), 프로그램 제거 등록까지 해 줍니다.
   관리자 권한 없이 사용자 단위(`LocalAppData\Programs\WangZip`)에 설치됩니다.
-- **포터블**: `WangZip-0.9.0-win-x64.zip`을 풀고 `WangZip.exe`를 실행.
+- **포터블**: `WangZip-0.9.1-win-x64.zip`을 풀고 `WangZip.exe`를 실행.
 
 > **"Windows의 PC 보호" (SmartScreen) 경고가 뜨면:** 왕집은 아직 코드 서명이 없는 개인 배포본이라
 > 처음 실행할 때 파란 경고창이 나올 수 있습니다. **추가 정보 → 실행**을 누르면 됩니다.
@@ -91,7 +91,7 @@ powershell -ExecutionPolicy Bypass -File .\dotnet-install.ps1 -Channel 10.0 -Ins
 .\publish.ps1 -Zip       # ZIP까지 생성
 ```
 
-결과는 `artifacts/WangZip-0.9.0-win-x64/`에 생성됩니다.
+결과는 `artifacts/WangZip-0.9.1-win-x64/`에 생성됩니다.
 
 - `WangZip.exe` — GUI
 - `cli/wangzip.exe` — CLI (Windows는 대소문자를 구분하지 않아 `WangZip.exe`와 같은 폴더에 둘 수 없습니다)
@@ -104,7 +104,7 @@ powershell -ExecutionPolicy Bypass -File .\dotnet-install.ps1 -Channel 10.0 -Ins
 .\installer\build-installer.ps1
 ```
 
-`artifacts/WangZip-0.9.0-setup.exe`가 만들어집니다 (약 70MB, 한국어/영어 설치 마법사).
+`artifacts/WangZip-0.9.1-setup.exe`가 만들어집니다 (약 70MB, 한국어/영어 설치 마법사).
 배포본 폴더가 있으면 그대로 쓰고(`-SkipPublish`로 재사용), 없으면 자동으로 `publish.ps1`을 먼저 실행합니다.
 
 사전 준비 — Inno Setup 7을 `.tools\inno`에 사용자 단위로 설치:
@@ -299,7 +299,8 @@ docs/
 | v0.4 | 압축 풀기 대상 콤보(대화상자 이동), 레이아웃/콤보 정렬 수정, 자동 업데이트 |
 | v0.5 | 암호 걸어 ZIP 만들기(AES-256), CLI `--password` |
 | v0.6 | 폴더 더블클릭 탐색·트리 수정, 폴더 항목 기록, 도구 메뉴 정리, 새 아이콘 |
-| v0.9.0 (현재) | 분할 ZIP 읽기/만들기, 7z/TAR 만들기, 일시정지·대기열, 메뉴/환경설정 개편 |
+| v0.9.0 | 분할 ZIP 읽기/만들기, 7z/TAR 만들기, 일시정지·대기열, 메뉴/환경설정 개편 |
+| v0.9.1 (현재) | 탐색기로 드래그해서 풀기 개선, '여기에 풀기' 성공 팝업 제거 |
 | v0.8.3 | 드래그 선택·드롭 안정화, 탐색기 메뉴 정리, 다크 메뉴 글자색 |
 | v0.8.2 | 텍스트 미리보기, 최근 파일/폴더, 시스템/라이트/다크 테마 |
 | v0.8.1 | 드래그 앤 드롭 개선(2GB/진행표시/자동정리), 우클릭 "왕집" 서브메뉴, "모두 풀기" 메시지 억제 |

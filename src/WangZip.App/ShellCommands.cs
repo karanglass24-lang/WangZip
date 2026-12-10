@@ -12,7 +12,7 @@ namespace WangZip.App;
 ///   WangZip.exe here-extract      "파일.zip" → 압축 파일 옆에 폴더를 만들어 풉니다.
 ///   WangZip.exe here-extract-all  "파일.zip" → 선택한 압축 파일을 모두 풉니다 (경로 수집).
 ///   WangZip.exe here-create       "폴더|파일" → 같은 폴더에 "이름.zip"을 만듭니다.
-/// 진행 창을 보여 주고, 끝나면 결과를 알린 뒤 종료합니다 (메인 창은 띄우지 않음).
+/// 진행 창을 보여 주고, 필요한 결과만 알린 뒤 종료합니다 (메인 창은 띄우지 않음).
 /// </summary>
 internal static class ShellCommands
 {
@@ -26,7 +26,8 @@ internal static class ShellCommands
         switch (args[0].ToLowerInvariant())
         {
             case "here-extract":
-                _ = RunAsync(() => RunExtractAsync(args[1]));
+                _ = RunAsync(() => CollectPathsAsync(args[1], ExtractHereCollectName,
+                    paths => RunExtractAllAsync(paths, showSuccess: false)));
                 return true;
             case "here-extract-all":
                 _ = RunAsync(() => CollectAndExtractAllAsync(args[1]));
@@ -52,21 +53,6 @@ internal static class ShellCommands
         finally
         {
             Application.Current?.Shutdown();
-        }
-    }
-
-    private static async Task RunExtractAsync(string archivePath)
-    {
-        ArchiveExtraction? extraction = null;
-        bool ok = await ProgressDialog.RunAsync(null!, Loc.T("압축을 푸는 중입니다"), async (progress, token) =>
-        {
-            extraction = await ExtractOneAsync(archivePath, progress, token);
-        });
-
-        if (ok && extraction is { } done)
-        {
-            Show(Loc.F("압축을 풀었습니다: 파일 {0:N0}개\n{1}", done.Result.ExtractedFiles, done.Destination));
-            OpenFoldersIfConfigured([done.Destination]);
         }
     }
 
@@ -99,7 +85,7 @@ internal static class ShellCommands
 
     /// <summary>한 압축 파일의 전체 항목을 풉니다. 암호가 필요하면 사용자에게 묻습니다.</summary>
     private static async Task<ArchiveExtraction?> ExtractOneAsync(
-        string archivePath, IProgress<ProgressReport> progress, CancellationToken token, bool quiet = false)
+        string archivePath, IProgress<ProgressReport> progress, CancellationToken token)
     {
         if (!File.Exists(archivePath))
         {
@@ -127,7 +113,6 @@ internal static class ShellCommands
 
         if (source is null)
         {
-            if (!quiet) Show(Loc.T("비밀번호가 올바르지 않습니다."));
             return null;
         }
 
@@ -135,7 +120,6 @@ internal static class ShellCommands
         {
             if (source.Entries.Count == 0)
             {
-                if (!quiet) Show(Loc.T("압축 파일 안에 항목이 없습니다."));
                 return null;
             }
 
@@ -188,11 +172,6 @@ internal static class ShellCommands
                     password = PromptPassword(true);
                     if (password is null) return null;
                 }
-            }
-
-            if (!quiet && result is not null)
-            {
-                Show(Loc.F("압축을 풀었습니다: 파일 {0:N0}개\n{1}", result.ExtractedFiles, destination));
             }
 
             return result is null ? null : new ArchiveExtraction(result, destination);
@@ -250,6 +229,7 @@ internal static class ShellCommands
     }
 
     private const string CreateCollectName = "WangZip.HereCreate";
+    private const string ExtractHereCollectName = "WangZip.HereExtract";
     private const string ExtractCollectName = "WangZip.HereExtractAll";
 
     /// <summary>
@@ -308,9 +288,9 @@ internal static class ShellCommands
 
     /// <summary>선택한 압축 파일을 모두 푭니다 (탐색기 "왕집: 모두 풀기").</summary>
     private static Task CollectAndExtractAllAsync(string firstPath) =>
-        CollectPathsAsync(firstPath, ExtractCollectName, RunExtractAllAsync);
+        CollectPathsAsync(firstPath, ExtractCollectName, paths => RunExtractAllAsync(paths, showSuccess: true));
 
-    private static async Task RunExtractAllAsync(IReadOnlyList<string> sourcePaths)
+    private static async Task RunExtractAllAsync(IReadOnlyList<string> sourcePaths, bool showSuccess)
     {
         var normalized = sourcePaths.Select(Path.GetFullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -329,7 +309,8 @@ internal static class ShellCommands
         var destinations = new List<string>();
         var failures = new List<string>(missing);
 
-        bool ok = await ProgressDialog.RunAsync(null!, Loc.T("여러 압축 파일 푸는 중"), async (progress, token) =>
+        string title = archives.Count == 1 ? Loc.T("압축을 푸는 중입니다") : Loc.T("여러 압축 파일 푸는 중");
+        bool ok = await ProgressDialog.RunAsync(null!, title, async (progress, token) =>
         {
             var batch = new BatchProgress(progress, archives.Count);
             for (int i = 0; i < archives.Count; i++)
@@ -339,8 +320,7 @@ internal static class ShellCommands
                 batch.Begin(i, name);
                 try
                 {
-                    // quiet=true: 개별 완료 메시지상자 표시 안 함 (최종 요약만 표시)
-                    ArchiveExtraction? done = await ExtractOneAsync(archives[i], batch, token, quiet: true);
+                    ArchiveExtraction? done = await ExtractOneAsync(archives[i], batch, token);
                     if (done is null)
                     {
                         // 암호 입력을 취소했거나 열지 못한 경우
@@ -376,13 +356,17 @@ internal static class ShellCommands
 
         if (!ok) return;
 
-        string message = Loc.F("압축을 풀었습니다: {0:N0}개 압축 파일, 파일 {1:N0}개", extractedArchives, extractedFiles);
-        if (failures.Count > 0)
+        if (showSuccess || failures.Count > 0)
         {
-            message += "\n" + Loc.F("풀지 못한 압축 파일 {0}개: {1}", failures.Count, string.Join(", ", failures.Take(3)));
+            string message = Loc.F("압축을 풀었습니다: {0:N0}개 압축 파일, 파일 {1:N0}개", extractedArchives, extractedFiles);
+            if (failures.Count > 0)
+            {
+                message += "\n" + Loc.F("풀지 못한 압축 파일 {0}개: {1}", failures.Count, string.Join(", ", failures.Take(3)));
+            }
+
+            Show(message);
         }
 
-        Show(message);
         OpenFoldersIfConfigured(destinations);
     }
 

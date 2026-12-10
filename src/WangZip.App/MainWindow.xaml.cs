@@ -1118,8 +1118,6 @@ public partial class MainWindow : Window
     private Point _dragStart;
     private bool _dragCandidate;
     private EntryRow? _pendingSingleSelection;
-    private EntryRow? _sweepAnchor;
-    private bool _sweeping;
     private CancellationTokenSource? _dragPreparation;
 
     private static DataGridRow? RowAt(DependencyObject? source)
@@ -1290,8 +1288,6 @@ public partial class MainWindow : Window
         _dragCandidate = e.ClickCount == 1 && row?.Item is EntryRow &&
                          Keyboard.Modifiers == ModifierKeys.None;
         _dragStart = e.GetPosition(null);
-        _sweeping = false;
-        _sweepAnchor = _dragCandidate ? row!.Item as EntryRow : null;
         // 이미 선택된 행을 누를 때는 마우스를 놓을 때까지 선택 축소를 미룹니다.
         if (_dragCandidate && row!.IsSelected && EntryGrid.SelectedItems.Count > 1 && row.Item is EntryRow selected)
         {
@@ -1308,25 +1304,22 @@ public partial class MainWindow : Window
     private void EntryGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         _dragPreparation?.Cancel();
-        if (!_sweeping && _pendingSingleSelection is EntryRow row && EntryGrid.Items.Contains(row))
+        if (_pendingSingleSelection is EntryRow row && EntryGrid.Items.Contains(row))
         {
             EntryGrid.SelectedItems.Clear();
             EntryGrid.SelectedItems.Add(row);
         }
         _pendingSingleSelection = null;
         _dragCandidate = false;
-        _sweepAnchor = null;
         if (Mouse.Captured == EntryGrid) EntryGrid.ReleaseMouseCapture();
     }
 
     private void EntryGrid_LostMouseCapture(object sender, MouseEventArgs e)
     {
-        if (Mouse.Captured == EntryGrid) return;
+        if (_draggingOut || Mouse.Captured == EntryGrid) return;
         _dragPreparation?.Cancel();
         _dragCandidate = false;
         _pendingSingleSelection = null;
-        _sweepAnchor = null;
-        _sweeping = false;
     }
 
     private void EntryGrid_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -1340,27 +1333,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        Point position = e.GetPosition(EntryGrid);
-        bool inside = position.X >= 0 && position.Y >= 0 &&
-                      position.X < EntryGrid.ActualWidth && position.Y < EntryGrid.ActualHeight;
-        if (!inside && !_sweeping)
-        {
-            _dragCandidate = false;
-            _pendingSingleSelection = null;
-            StartDragOut();
-            return;
-        }
-        if (!inside || _sweepAnchor is null) return;
-        var hit = EntryGrid.InputHitTest(position) as DependencyObject;
-        if (RowAt(hit)?.Item is not EntryRow end) return;
-        int startIndex = EntryGrid.Items.IndexOf(_sweepAnchor);
-        int endIndex = EntryGrid.Items.IndexOf(end);
-        if (startIndex < 0 || endIndex < 0) return;
-        _sweeping = true;
+        // 목록 안에서 움직이기 시작해도 현재 선택을 유지한 채 탐색기로 끌 수 있습니다.
+        _dragCandidate = false;
         _pendingSingleSelection = null;
-        EntryGrid.SelectedItems.Clear();
-        for (int i = Math.Min(startIndex, endIndex); i <= Math.Max(startIndex, endIndex); i++)
-            EntryGrid.SelectedItems.Add(EntryGrid.Items[i]);
+        e.Handled = true;
+        StartDragOut();
     }
 
     /// <summary>선택 항목을 임시 폴더로 풀어 탐색기 등으로 끌어 놓을 수 있게 합니다.</summary>
@@ -1413,9 +1390,10 @@ public partial class MainWindow : Window
                 return;
             }
 
-            // DataObject에 SetData로 설정 (생성자보다 안정적)
             var data = new DataObject();
-            data.SetData(DataFormats.FileDrop, validPaths, true);
+            var files = new System.Collections.Specialized.StringCollection();
+            files.AddRange(validPaths);
+            data.SetFileDropList(files);
 
             _draggingOut = true;
             lease?.Retain();
