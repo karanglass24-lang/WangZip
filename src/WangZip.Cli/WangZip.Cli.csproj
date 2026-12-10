@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>WangZip.Cli</RootNamespace>
     <AssemblyName>wangzip</AssemblyName>
-    <Version>0.9.1</Version>
+    <Version>0.9.2</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 

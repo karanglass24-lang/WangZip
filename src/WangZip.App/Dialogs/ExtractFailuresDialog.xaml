@@ -1,0 +1,28 @@
+<Window x:Class="WangZip.App.Dialogs.ExtractFailuresDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="압축 풀기 결과" Width="620" Height="380" MinWidth="420" MinHeight="260"
+        Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="20">
+        <TextBlock x:Name="SummaryText" DockPanel.Dock="Top" FontWeight="SemiBold"
+                   TextWrapping="Wrap" Margin="0,0,0,12" />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="RetryButton" Content="실패 항목 다시 풀기" Style="{StaticResource SecondaryButton}"
+                    Click="Retry_Click" Margin="0,0,8,0" />
+            <Button Content="닫기" Style="{StaticResource PrimaryButton}" IsDefault="True" IsCancel="True" MinWidth="80" />
+        </StackPanel>
+        <ListBox x:Name="FailuresList" AutomationProperties.Name="풀지 못한 압축 파일"
+                 Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="4,4,4,8">
+                        <TextBlock Text="{Binding Path}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

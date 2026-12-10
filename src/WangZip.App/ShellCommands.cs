@@ -26,8 +26,10 @@ internal static class ShellCommands
         switch (args[0].ToLowerInvariant())
         {
             case "here-extract":
-                _ = RunAsync(() => CollectPathsAsync(args[1], ExtractHereCollectName,
-                    paths => RunExtractAllAsync(paths, showSuccess: false)));
+                _ = RunAsync(() => args.Length > 2
+                    ? RunExtractAllAsync(args[1..], showSuccess: false)
+                    : CollectPathsAsync(args[1], ExtractHereCollectName,
+                        paths => RunExtractAllAsync(paths, showSuccess: false)));
                 return true;
             case "here-extract-all":
                 _ = RunAsync(() => CollectAndExtractAllAsync(args[1]));
@@ -84,7 +86,7 @@ internal static class ShellCommands
     private sealed record ArchiveExtraction(ExtractionResult Result, string Destination);
 
     /// <summary>한 압축 파일의 전체 항목을 풉니다. 암호가 필요하면 사용자에게 묻습니다.</summary>
-    private static async Task<ArchiveExtraction?> ExtractOneAsync(
+    private static async Task<ArchiveExtraction> ExtractOneAsync(
         string archivePath, IProgress<ProgressReport> progress, CancellationToken token)
     {
         if (!File.Exists(archivePath))
@@ -97,36 +99,30 @@ internal static class ShellCommands
         // 파일 이름까지 암호화된 압축 파일은 열 때부터 비밀번호가 필요합니다.
         IArchiveSource? source = null;
         string? password = null;
-        for (int attempt = 0; attempt < 5; attempt++)
+        int attempt = 0;
+        while (true)
         {
             try
             {
                 source = ArchiveService.Open(zip, NameEncodingMode.Auto, password);
                 break;
             }
-            catch (EncryptedArchiveException)
+            catch (EncryptedArchiveException) when (attempt < 4)
             {
-                password = PromptPassword(attempt > 0);
-                if (password is null) return null;
+                password = RequirePassword(attempt++ > 0);
             }
-        }
-
-        if (source is null)
-        {
-            return null;
         }
 
         using (source)
         {
             if (source.Entries.Count == 0)
             {
-                return null;
+                throw new ArchiveException(Loc.T("압축 파일 안에 항목이 없습니다."));
             }
 
             if (password is null && source.Entries.Any(entry => entry.IsEncrypted))
             {
-                password = PromptPassword(false);
-                if (password is null) return null;
+                password = RequirePassword(false);
             }
 
             string parent = Path.GetDirectoryName(zip)!;
@@ -149,13 +145,12 @@ internal static class ShellCommands
                     : FreeFolder(Path.Combine(parent, FolderNameFor(zip)));
             }
 
-            ExtractionResult? result = null;
-            for (int attempt = 0; attempt < 5; attempt++)
+            for (int retry = 0; ; retry++)
             {
                 string? currentPassword = password;
                 try
                 {
-                    result = await Task.Run(() => source.Extract(
+                    ExtractionResult result = await Task.Run(() => source.Extract(
                         [],
                         new ExtractionOptions
                         {
@@ -165,16 +160,13 @@ internal static class ShellCommands
                         },
                         progress,
                         token), token);
-                    break;
+                    return new ArchiveExtraction(result, destination);
                 }
-                catch (EncryptedArchiveException)
+                catch (EncryptedArchiveException) when (retry < 4)
                 {
-                    password = PromptPassword(true);
-                    if (password is null) return null;
+                    password = RequirePassword(true);
                 }
             }
-
-            return result is null ? null : new ArchiveExtraction(result, destination);
         }
     }
 
@@ -217,7 +209,7 @@ internal static class ShellCommands
         throw new IOException(Loc.T("풀 폴더 이름을 찾을 수 없습니다."));
     }
 
-    private static string? PromptPassword(bool wrong)
+    private static string RequirePassword(bool wrong)
     {
         var dialog = new PasswordDialog();
         if (wrong)
@@ -225,7 +217,8 @@ internal static class ShellCommands
             dialog.Title = Loc.T("비밀번호가 올바르지 않습니다 — 다시 입력");
         }
 
-        return dialog.ShowDialog() == true ? dialog.Password : null;
+        return dialog.ShowDialog() == true ? dialog.Password
+            : throw new ArchiveException(Loc.T("비밀번호 입력을 취소했습니다."));
     }
 
     private const string CreateCollectName = "WangZip.HereCreate";
@@ -292,112 +285,70 @@ internal static class ShellCommands
 
     private static async Task RunExtractAllAsync(IReadOnlyList<string> sourcePaths, bool showSuccess)
     {
-        var normalized = sourcePaths.Select(Path.GetFullPath)
+        var archives = sourcePaths.Select(Path.GetFullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var archives = normalized.Where(File.Exists).ToList();
-        var missing = normalized.Where(path => !File.Exists(path))
-            .Select(path => Path.GetFileName(path) ?? path).ToList();
-
-        if (archives.Count == 0)
-        {
-            Show(Loc.T("선택한 압축 파일을 찾을 수 없습니다."));
-            return;
-        }
-
         int extractedArchives = 0;
         int extractedFiles = 0;
         var destinations = new List<string>();
-        var failures = new List<string>(missing);
 
-        string title = archives.Count == 1 ? Loc.T("압축을 푸는 중입니다") : Loc.T("여러 압축 파일 푸는 중");
-        bool ok = await ProgressDialog.RunAsync(null!, title, async (progress, token) =>
+        while (archives.Count > 0)
         {
-            var batch = new BatchProgress(progress, archives.Count);
-            for (int i = 0; i < archives.Count; i++)
+            var failures = new List<ExtractFailure>();
+            string title = archives.Count == 1 ? Loc.T("압축을 푸는 중입니다") : Loc.T("여러 압축 파일 푸는 중");
+            bool ok = await ProgressDialog.RunAsync(null, title, async (progress, token) =>
             {
-                token.ThrowIfCancellationRequested();
-                string name = Path.GetFileName(archives[i]);
-                batch.Begin(i, name);
-                try
+                for (int i = 0; i < archives.Count; i++)
                 {
-                    ArchiveExtraction? done = await ExtractOneAsync(archives[i], batch, token);
-                    if (done is null)
+                    token.ThrowIfCancellationRequested();
+                    string archive = archives[i];
+                    string status = Loc.F("{0}/{1}개 처리 중: {2}", i + 1, archives.Count, Path.GetFileName(archive));
+                    progress.Report(new ProgressReport(0, -1, status));
+                    try
                     {
-                        // 암호 입력을 취소했거나 열지 못한 경우
-                        failures.Add(name);
-                    }
-                    else
-                    {
-                        extractedArchives++;
+                        ArchiveExtraction done = await ExtractOneAsync(archive, new ArchiveProgress(progress, status), token);
                         extractedFiles += done.Result.ExtractedFiles;
                         destinations.Add(done.Destination);
+                        if (done.Result.SkippedFiles == 0)
+                        {
+                            extractedArchives++;
+                        }
+                        else
+                        {
+                            string reason = Loc.F("건너뛴 파일: {0:N0}개", done.Result.SkippedFiles);
+                            if (done.Result.Warnings.Count > 0)
+                                reason += "\n" + string.Join("\n", done.Result.Warnings);
+                            failures.Add(new ExtractFailure(archive, reason, CanRetry: false));
+                        }
+                    }
+                    catch (Exception exception) when (exception is ArchiveException or IOException or UnauthorizedAccessException)
+                    {
+                        failures.Add(new ExtractFailure(archive, exception.Message));
                     }
                 }
-                catch (EncryptedArchiveException)
-                {
-                    failures.Add(name);
-                }
-                catch (ArchiveException)
-                {
-                    failures.Add(name);
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    failures.Add(name);
-                }
-                catch (IOException)
-                {
-                    failures.Add(name);
-                }
+            }, showBytes: true);
 
-                batch.Complete();
-            }
-        });
+            if (!ok) return;
 
-        if (!ok) return;
-
-        if (showSuccess || failures.Count > 0)
-        {
-            string message = Loc.F("압축을 풀었습니다: {0:N0}개 압축 파일, 파일 {1:N0}개", extractedArchives, extractedFiles);
-            if (failures.Count > 0)
+            string summary = Loc.F("압축을 풀었습니다: {0:N0}개 압축 파일, 파일 {1:N0}개", extractedArchives, extractedFiles);
+            if (failures.Count == 0)
             {
-                message += "\n" + Loc.F("풀지 못한 압축 파일 {0}개: {1}", failures.Count, string.Join(", ", failures.Take(3)));
+                if (showSuccess) Show(summary);
+                break;
             }
 
-            Show(message);
+            if (new ExtractFailuresDialog(summary, failures).ShowDialog() != true) break;
+            archives = failures.Where(failure => failure.CanRetry).Select(failure => failure.Path).ToList();
         }
 
         OpenFoldersIfConfigured(destinations);
     }
 
-    /// <summary>여러 압축 파일의 진행률을 하나의 진행 창에 합칩니다.</summary>
-    private sealed class BatchProgress : IProgress<ProgressReport>
+    private sealed class ArchiveProgress(IProgress<ProgressReport> progress, string status) : IProgress<ProgressReport>
     {
-        private readonly IProgress<ProgressReport> _inner;
-        private readonly long _total;
-        private int _index;
-
-        public BatchProgress(IProgress<ProgressReport> inner, int count)
-        {
-            _inner = inner;
-            _total = count * 100L;
-        }
-
-        public void Begin(int index, string name)
-        {
-            _index = index;
-            _inner.Report(new ProgressReport(index * 100L, _total, name));
-        }
-
-        public void Complete()
-        {
-            _inner.Report(new ProgressReport(Math.Min(_total, (_index + 1) * 100L), _total, null));
-        }
-
         public void Report(ProgressReport value)
         {
-            long percent = (long)Math.Clamp(value.Percent, 0, 100);
-            _inner.Report(new ProgressReport(Math.Min(_total, _index * 100L + percent), _total, value.CurrentName));
+            string name = string.IsNullOrEmpty(value.CurrentName) ? status : $"{status} — {value.CurrentName}";
+            progress.Report(new ProgressReport(value.Processed, value.Total > 0 ? value.Total : -1, name));
         }
     }
 

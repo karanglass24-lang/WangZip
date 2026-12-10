@@ -12,6 +12,7 @@ public partial class ProgressDialog : Window
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly PauseGate _gate = new();
+    private readonly bool _showBytes;
     private double _lastPercent;
     private bool _waiting;
 
@@ -19,11 +20,12 @@ public partial class ProgressDialog : Window
     private static readonly SemaphoreSlim QueueLock = new(1, 1);
     private static int _queued;
 
-    public ProgressDialog(string title)
+    public ProgressDialog(string title, bool showBytes = false)
     {
         InitializeComponent();
         Localizer.Apply(this);
         TitleText.Text = title;
+        _showBytes = showBytes;
         Progress = new Progress<ProgressReport>(UpdateProgress);
 
         // 진행 보고가 잠시 멈춰도 경과 시간은 계속 흐르도록 1초마다 갱신합니다.
@@ -36,8 +38,11 @@ public partial class ProgressDialog : Window
 
     private void UpdateProgress(ProgressReport report)
     {
+        Bar.IsIndeterminate = report.Total < 0;
         Bar.Value = report.Percent;
-        PercentText.Text = $"{report.Percent:0.0}%";
+        PercentText.Text = Bar.IsIndeterminate ? "" : _showBytes
+            ? $"{Format.Bytes(report.Processed)} / {Format.Bytes(report.Total)}"
+            : $"{report.Percent:0.0}%";
         _lastPercent = report.Percent;
 
         // 취소를 누른 뒤에는 "취소하는 중..." 안내를 덮어쓰지 않습니다.
@@ -58,7 +63,7 @@ public partial class ProgressDialog : Window
 
         TimeSpan elapsed = _elapsed.Elapsed;
         double percent = _lastPercent;
-        if (percent >= 1 && percent < 100 && elapsed.TotalSeconds >= 3)
+        if (!_showBytes && percent >= 1 && percent < 100 && elapsed.TotalSeconds >= 3)
         {
             var remaining = TimeSpan.FromSeconds(elapsed.TotalSeconds * (100 - percent) / percent);
             TimeText.Text = Loc.F("경과 {0} · 남은 시간 약 {1}", FormatDuration(elapsed), FormatDuration(remaining));
@@ -103,11 +108,12 @@ public partial class ProgressDialog : Window
     }
 
     public static async Task<bool> RunAsync(
-        Window owner,
+        Window? owner,
         string title,
-        Func<IProgress<ProgressReport>, CancellationToken, Task> work)
+        Func<IProgress<ProgressReport>, CancellationToken, Task> work,
+        bool showBytes = false)
     {
-        var dialog = new ProgressDialog(title) { Owner = owner };
+        var dialog = new ProgressDialog(title, showBytes) { Owner = owner };
         dialog.Show();
 
         bool holdsTurn = false;
@@ -124,32 +130,32 @@ public partial class ProgressDialog : Window
         catch (OperationCanceledException)
         {
             dialog.Close();
-            MessageBox.Show(owner, Loc.T("작업이 취소되었습니다."), Loc.T("왕집"), MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowMessage(Loc.T("작업이 취소되었습니다."), MessageBoxImage.Information);
             return false;
         }
         catch (ArchiveException exception)
         {
             dialog.Close();
-            MessageBox.Show(owner, exception.Message, Loc.T("왕집"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowMessage(exception.Message, MessageBoxImage.Warning);
             return false;
         }
         catch (UnauthorizedAccessException exception)
         {
             dialog.Close();
-            MessageBox.Show(owner, Loc.T("접근 권한이 없습니다.\n") + exception.Message, Loc.T("왕집"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowMessage(Loc.T("접근 권한이 없습니다.\n") + exception.Message, MessageBoxImage.Warning);
             return false;
         }
         catch (IOException exception)
         {
             dialog.Close();
-            MessageBox.Show(owner, Loc.T("파일을 처리하는 중 오류가 발생했습니다.\n") + exception.Message, Loc.T("왕집"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowMessage(Loc.T("파일을 처리하는 중 오류가 발생했습니다.\n") + exception.Message, MessageBoxImage.Warning);
             return false;
         }
         catch (Exception exception)
         {
             dialog.Close();
-            MessageBox.Show(owner, Loc.T("예상하지 못한 오류가 발생했습니다.\n") + exception.GetType().Name + ": " + exception.Message,
-                Loc.T("왕집"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowMessage(Loc.T("예상하지 못한 오류가 발생했습니다.\n") + exception.GetType().Name + ": " + exception.Message,
+                MessageBoxImage.Warning);
             return false;
         }
         finally
@@ -157,6 +163,14 @@ public partial class ProgressDialog : Window
             PauseGate.Current = null;
             if (holdsTurn) QueueLock.Release();
             if (dialog.IsVisible) dialog.Close();
+        }
+
+        void ShowMessage(string message, MessageBoxImage icon)
+        {
+            if (owner is null)
+                MessageBox.Show(message, Loc.T("왕집"), MessageBoxButton.OK, icon);
+            else
+                MessageBox.Show(owner, message, Loc.T("왕집"), MessageBoxButton.OK, icon);
         }
     }
 

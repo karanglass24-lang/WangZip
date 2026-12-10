@@ -868,6 +868,12 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task RunUpdateCheckAsync(bool manual)
     {
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, "AppxManifest.xml")))
+        {
+            if (manual) ShowInfo(Loc.T("MSIX로 설치한 왕집은 새 MSIX 패키지로 업데이트하세요."));
+            return;
+        }
+
         if (!manual && !_settings.AutoUpdate) return;
 
         UpdateInfo? info;
@@ -1120,16 +1126,18 @@ public partial class MainWindow : Window
     private EntryRow? _pendingSingleSelection;
     private CancellationTokenSource? _dragPreparation;
 
-    private static DataGridRow? RowAt(DependencyObject? source)
+    private static DataGridRow? RowAt(DependencyObject? source) => AncestorAt<DataGridRow>(source);
+
+    private static T? AncestorAt<T>(DependencyObject? source) where T : DependencyObject
     {
-        while (source is not null && source is not DataGridRow)
+        while (source is not null && source is not T)
         {
             source = source is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
                 ? System.Windows.Media.VisualTreeHelper.GetParent(source)
                 : LogicalTreeHelper.GetParent(source);
         }
 
-        return source as DataGridRow;
+        return source as T;
     }
 
     private void EntryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
@@ -1285,19 +1293,32 @@ public partial class MainWindow : Window
         }
         DataGridRow? row = RowAt(e.OriginalSource as DependencyObject);
         _pendingSingleSelection = null;
-        _dragCandidate = e.ClickCount == 1 && row?.Item is EntryRow &&
-                         Keyboard.Modifiers == ModifierKeys.None;
-        _dragStart = e.GetPosition(null);
-        // 이미 선택된 행을 누를 때는 마우스를 놓을 때까지 선택 축소를 미룹니다.
-        if (_dragCandidate && row!.IsSelected && EntryGrid.SelectedItems.Count > 1 && row.Item is EntryRow selected)
+        _dragCandidate = false;
+        if (e.ClickCount != 1 || row?.Item is not EntryRow entry ||
+            Keyboard.Modifiers != ModifierKeys.None)
         {
-            _pendingSingleSelection = selected;
-            e.Handled = true;
+            return;
         }
-        if (_dragCandidate && !EntryGrid.CaptureMouse())
+
+        // 기본 DataGrid 범위 선택과 마우스 캡처를 공유하지 않습니다.
+        if (!EntryGrid.CaptureMouse()) return;
+        _dragCandidate = true;
+        _dragStart = e.GetPosition(EntryGrid);
+        e.Handled = true;
+
+        if (AncestorAt<DataGridCell>(e.OriginalSource as DependencyObject) is DataGridCell cell)
         {
-            _dragCandidate = false;
-            _pendingSingleSelection = null;
+            cell.Focus();
+        }
+
+        // 이미 선택된 행을 누를 때는 마우스를 놓을 때까지 선택 축소를 미룹니다.
+        if (row.IsSelected)
+        {
+            if (EntryGrid.SelectedItems.Count > 1) _pendingSingleSelection = entry;
+        }
+        else
+        {
+            EntryGrid.SelectedItem = entry;
         }
     }
 
@@ -1326,7 +1347,7 @@ public partial class MainWindow : Window
     {
         if (!_dragCandidate || e.LeftButton != MouseButtonState.Pressed) return;
 
-        Vector delta = e.GetPosition(null) - _dragStart;
+        Vector delta = e.GetPosition(EntryGrid) - _dragStart;
         if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
         {
@@ -1355,12 +1376,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        long total = expanded.Sum(row => row.Info.Size);
         // 2GB 제한 (임시 폴더 공간 확인은 Extract에서 수행)
         const long MaxDragBytes = 2L * 1024 * 1024 * 1024;
+        long total = expanded.Sum(row => Math.Clamp(row.Info.Size, 0, MaxDragBytes + 1));
         if (total > MaxDragBytes)
         {
-            ShowInfo(Loc.F("끌어서 내보내기는 {0} 이하만 지원합니다.\n'압축 풀기'를 사용해 주세요.", Format.Bytes(MaxDragBytes)));
+            EntryGrid.ReleaseMouseCapture();
+            var answer = MessageBox.Show(this,
+                Loc.F("끌어서 내보내기는 {0} 이하만 지원합니다.\n선택한 항목의 압축 풀기 창을 열까요?", Format.Bytes(MaxDragBytes)),
+                Loc.T("왕집"), MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Yes) await RunExtractDialogAsync(true, selected);
             return;
         }
 
