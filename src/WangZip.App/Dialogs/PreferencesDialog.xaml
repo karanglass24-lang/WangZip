@@ -176,7 +176,7 @@
             </TabItem>
 
             <!-- 탐색기 연동 -->
-            <TabItem Header="탐색기 연동">
+            <TabItem x:Name="ShellTab" Header="탐색기 연동">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,0,12,0">
                         <TextBlock Text="탐색기 우클릭 메뉴" FontWeight="SemiBold" />

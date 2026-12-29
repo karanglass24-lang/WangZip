@@ -2,12 +2,22 @@
 param(
     [Parameter(Mandatory)] [string]$PublishDirectory,
     [string]$CertificateThumbprint,
-    [switch]$UnsignedTest
+    [switch]$UnsignedTest,
+    # Microsoft Store 제출용: 서명하지 않습니다(Store가 다시 서명). 값은 Partner Center의 "제품 ID" 화면에서 가져옵니다.
+    [switch]$Store,
+    [string]$IdentityName,
+    [string]$Publisher,
+    [string]$PublisherDisplayName,
+    # Store 규칙: 첫 자리는 0이 아니고 마지막 자리는 0이어야 합니다.
+    [ValidatePattern('^[1-9]\d*\.\d+\.\d+\.0$')] [string]$StoreVersion = '1.0.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
-if ([bool]$CertificateThumbprint -eq [bool]$UnsignedTest) {
-    throw 'Specify either -CertificateThumbprint for distribution or -UnsignedTest for local testing.'
+if (@([bool]$CertificateThumbprint, [bool]$UnsignedTest, [bool]$Store).Where({ $_ }).Count -ne 1) {
+    throw 'Specify exactly one of -CertificateThumbprint, -UnsignedTest or -Store.'
+}
+if ($Store -and !($IdentityName -and $Publisher -and $PublisherDisplayName)) {
+    throw '-Store requires -IdentityName, -Publisher and -PublisherDisplayName.'
 }
 
 $root = Split-Path $PSScriptRoot -Parent
@@ -32,7 +42,14 @@ $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
 [xml]$manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'msix\AppxManifest.xml') -Raw
 $manifest.Package.Identity.Version = $version
 $suffix = ''
-if ($UnsignedTest) {
+if ($Store) {
+    $manifest.Package.Identity.Name = $IdentityName
+    $manifest.Package.Identity.Publisher = $Publisher
+    $manifest.Package.Identity.Version = $StoreVersion
+    $manifest.Package.Properties.PublisherDisplayName = $PublisherDisplayName
+    $version = $StoreVersion
+    $suffix = '-store'
+} elseif ($UnsignedTest) {
     $manifest.Package.Identity.Publisher += ', OID.2.25.311729368913984317654407730594956997722=1'
     $suffix = '-test'
 } else {
@@ -74,7 +91,7 @@ try {
     $package = Join-Path $work "WangZip-$version-win-x64$suffix.msix"
     & $makeappx pack /d $stage /p $package | Select-Object -Last 8
     if ($LASTEXITCODE) { throw 'MakeAppx failed.' }
-    if (!$UnsignedTest) {
+    if ($CertificateThumbprint) {
         & $signTool sign /fd SHA256 /sha1 $CertificateThumbprint $package
         if ($LASTEXITCODE) { throw 'MSIX signing failed.' }
     }

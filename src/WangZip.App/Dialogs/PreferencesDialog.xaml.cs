@@ -42,6 +42,14 @@ public partial class PreferencesDialog : Window
             _extensionBoxes.Add(box);
             ExtensionPanel.Children.Add(box);
         }
+
+        // MSIX(Store) 설치본: 업데이트는 Store가 하고, 파일 연결·우클릭 메뉴는 매니페스트가 등록합니다.
+        // HKCU에 직접 쓰는 설정은 패키지 안에 가상화되므로 숨깁니다.
+        if (System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "AppxManifest.xml")))
+        {
+            AutoUpdateBox.Visibility = Visibility.Collapsed;
+            ShellTab.Visibility = Visibility.Collapsed;
+        }
     }
 
     /// <summary>목록형 선택 상자를 채웁니다. 순서는 각 대화상자의 목록과 같아야 저장된 번호가 맞습니다.</summary>
