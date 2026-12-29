@@ -1,9 +1,8 @@
 name: store-msix
 
 # Microsoft Store 제출용 MSIX를 만듭니다. GitHub 릴리스에는 올리지 않습니다.
-# 저장소 Settings > Secrets and variables > Actions > Variables에 Partner Center 값을 넣으세요:
-#   STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_DISPLAY_NAME
-# 값이 없으면 빌드 확인용 임시 값을 씁니다(제출 불가).
+# 기본값은 Partner Center "제품 ID"의 WangZip 값입니다(공개 식별자). 저장소 Actions Variables
+# STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_DISPLAY_NAME 로 바꿀 수 있습니다.
 on:
   push:
     branches: [ store ]
@@ -31,9 +30,9 @@ jobs:
       - name: Publish and pack
         shell: pwsh
         env:
-          NAME: ${{ vars.STORE_IDENTITY_NAME || 'WangZip.Test' }}
-          PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=WangZipTest' }}
-          DISPLAY: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME || 'WangZip Test' }}
+          NAME: ${{ vars.STORE_IDENTITY_NAME || '1CD79663.WangZip' }}
+          PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=AD47177C-1ED8-44A9-9E5F-4C984DC21FBA' }}
+          DISPLAY: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME || '왕두목' }}
         run: |
           ./publish.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
